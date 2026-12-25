@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import time
+
+import dns.message
+import dns.rdatatype
 import httpx
 import pytest
 import respx
@@ -268,3 +272,44 @@ def test_the_empty_pool_log_still_says_servfail_without_a_fallback(caplog):
         manager._track_emptiness()
 
     assert "SERVFAIL" in caplog.text
+
+
+async def ask_after_expiry(pool: UpstreamPool, client: httpx.AsyncClient):
+    cache = AnswerCache(max_entries=100, min_ttl=30, max_ttl=300, stale_window_s=600)
+    response, wire = make_answer()
+    query = dns.message.make_query("example.com", dns.rdatatype.A)
+    key = AnswerCache.key_for(query)
+    cache.put(key, response, wire)
+    cache._entries[key].expires_at = time.monotonic() - 5
+    pool.attach_client(client)
+    return await Resolver(cache, pool, Metrics()).resolve(query.to_wire(), "device")
+
+
+@respx.mock
+async def test_an_expired_answer_beats_the_fallback_when_accounts_are_spent():
+    fallback = respx.post(FALLBACK)
+    async with httpx.AsyncClient() as client:
+        result = await ask_after_expiry(exhausted_pool(), client)
+
+    assert result.upstream == "stale (upstream)"
+    assert fallback.call_count == 0
+
+
+@respx.mock
+async def test_an_expired_answer_beats_the_fallback_when_accounts_fail():
+    mock(PRIMARY, status=500)
+    fallback = respx.post(FALLBACK)
+    async with httpx.AsyncClient() as client:
+        result = await ask_after_expiry(make_pool(), client)
+
+    assert result.upstream == "stale (upstream)"
+    assert fallback.call_count == 0
+
+
+@respx.mock
+async def test_a_working_account_still_refreshes_an_expired_answer():
+    mock(PRIMARY)
+    async with httpx.AsyncClient() as client:
+        result = await ask_after_expiry(make_pool(), client)
+
+    assert result.upstream == "one"

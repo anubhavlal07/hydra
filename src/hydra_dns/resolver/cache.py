@@ -132,6 +132,14 @@ class AnswerCache:
             entry = self._entries.get(key)
             return entry is not None and entry.expires_at > now
 
+    def has_stale(self, key: CacheKey) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return False
+            return entry.expires_at <= now <= entry.expires_at + self._stale_window_s
+
     def get_stale(self, key: CacheKey, request_id: int) -> bytes | None:
         if self._stale_window_s <= 0:
             return None

@@ -161,9 +161,12 @@ class Resolver:
 
         query.id = 0
         wire_out = query.to_wire()
+        use_fallback = key is None or not self._cache.has_stale(key)
 
         async def forward():
-            return await self._pool.forward(wire_out)
+            if use_fallback:
+                return await self._pool.forward(wire_out)
+            return await self._pool.forward(wire_out, use_fallback=False)
 
         try:
             if key is None:
@@ -172,13 +175,13 @@ class Resolver:
             else:
                 (answer_wire, upstream, _), shared = await self.flight.run(key, forward)
         except UpstreamError as exc:
-            log.warning("all upstreams failed for %s %s: %s", name, qtype, exc)
             query.id = original_id
             spared = await self._from_stale(
                 key, query, name, qtype, started, device, known, "upstream"
             )
             if spared is not None:
                 return spared
+            log.warning("all upstreams failed for %s %s: %s", name, qtype, exc)
             return self._fail(query, name, qtype, started, device)
 
         try:

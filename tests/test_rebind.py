@@ -46,7 +46,7 @@ class AnsweringPool:
             )
         return response.to_wire()
 
-    async def forward(self, wire: bytes):
+    async def forward(self, wire: bytes, use_fallback: bool = True):
         self.forwarded += 1
         if self.fail:
             raise UpstreamError("down")

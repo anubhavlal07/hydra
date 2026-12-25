@@ -309,15 +309,22 @@ class UpstreamPool:
             "shares": self.shares(),
         }
 
-    async def forward(self, wire: bytes) -> tuple[bytes, Upstream, float]:
+    async def forward(
+        self, wire: bytes, use_fallback: bool = True
+    ) -> tuple[bytes, Upstream, float]:
         if self._client is None:
             raise UpstreamError("HTTP client is not attached to the pool")
 
         candidates = self.order()
         if self._fallback is not None:
-            candidates = (
-                [*candidates, self._fallback] if self.available() else [self._fallback, *candidates]
-            )
+            if use_fallback:
+                candidates = (
+                    [*candidates, self._fallback]
+                    if self.available()
+                    else [self._fallback, *candidates]
+                )
+            elif not self.available():
+                raise UpstreamError("no account can answer")
 
         if not candidates:
             raise UpstreamError(
