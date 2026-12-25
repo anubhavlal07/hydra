@@ -70,29 +70,33 @@ export default function TimeRange({
   onChange,
   timezone,
   disabled,
+  hoursOnly,
 }: {
   starts_at: string;
   ends_at: string;
   onChange: (starts_at: string, ends_at: string) => void;
   timezone: string;
   disabled?: boolean;
+  hoursOnly?: boolean;
 }) {
   const allDay = toMinutes(starts_at) === null || toMinutes(ends_at) === null;
 
   return (
     <div className="flex flex-col gap-2">
-      <Segmented
-        label="Hours"
-        items={[
-          { value: "all", label: <span className="whitespace-nowrap">All day</span> },
-          { value: "hours", label: <span className="whitespace-nowrap">Set hours</span> },
-        ]}
-        value={allDay ? "all" : "hours"}
-        onChange={(next) =>
-          next === "all" ? onChange("", "") : onChange(DEFAULT_START, DEFAULT_END)
-        }
-        className={cn("self-start", disabled && "pointer-events-none opacity-50")}
-      />
+      {!hoursOnly && (
+        <Segmented
+          label="Hours"
+          items={[
+            { value: "all", label: <span className="whitespace-nowrap">All day</span> },
+            { value: "hours", label: <span className="whitespace-nowrap">Set hours</span> },
+          ]}
+          value={allDay ? "all" : "hours"}
+          onChange={(next) =>
+            next === "all" ? onChange("", "") : onChange(DEFAULT_START, DEFAULT_END)
+          }
+          className={cn("self-start", disabled && "pointer-events-none opacity-50")}
+        />
+      )}
       {!allDay && (
         <div
           className={cn(

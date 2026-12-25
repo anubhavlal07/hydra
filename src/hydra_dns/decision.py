@@ -6,6 +6,7 @@ REWRITE = "rewrite"
 DESIGNATED = "designated"
 LOCAL_PTR = "local ptr"
 LOCAL_ZONE = "local zone"
+BLACKOUT = "blackout"
 PAUSED = "paused"
 DEVICE_RULE = "device rule"
 SCHEDULE = "schedule"
@@ -15,6 +16,7 @@ BLOCKLIST = "blocklist"
 SAFE_SEARCH = "safe search"
 
 LAYERS = (
+    BLACKOUT,
     REWRITE,
     DESIGNATED,
     LOCAL_PTR,

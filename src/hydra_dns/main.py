@@ -19,6 +19,7 @@ from .adguard.aggregate import quota_rollup
 from .adguard.manager import AccountManager
 from .alerts import AlertDispatcher
 from .api import apps as app_api
+from .api import blackouts as blackout_api
 from .api import blocklists as blocklist_api
 from .api import dashboard, ops, session, setup
 from .api.access import MetricsDep, ReadDep, actor_of, client_ip
@@ -375,6 +376,7 @@ app.include_router(ops.router)
 app.include_router(setup.router)
 app.include_router(blocklist_api.router)
 app.include_router(app_api.router)
+app.include_router(blackout_api.router)
 
 
 def _has_session(request) -> bool:

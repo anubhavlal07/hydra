@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import Devices from "@/components/Devices";
 import { mockApi } from "./api-mock";
-import { devices, health, nativeDns, rewrites } from "./fixtures";
+import { blackouts, devices, health, nativeDns, rewrites } from "./fixtures";
 import { phoneWidth, reducedMotion } from "./media";
 
 const noop = () => {};
@@ -14,6 +14,7 @@ const routes = (over: Record<string, unknown> = {}) => ({
   "/api/health": health(),
   "/api/rewrites": rewrites(),
   "/api/native-dns": nativeDns(),
+  "/api/blackouts": blackouts(),
   ...over,
 });
 

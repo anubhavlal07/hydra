@@ -13,9 +13,11 @@ import dns.rdatatype
 import dns.rrset
 
 from .. import designated, localzones, rebind, safesearch, uncloak
+from ..blackouts import keeps_resolving
 from ..config import settings
 from ..decision import (
     APP,
+    BLACKOUT,
     BLOCKLIST,
     DESIGNATED,
     DESIGNATED_DECISION,
@@ -237,6 +239,12 @@ class Resolver:
         self, name: str, qtype: str, device: str, *, known: object = _LOOK_UP
     ) -> Decision | None:
         store = self._devices
+        dark = getattr(store, "blacked_out", None)
+        if dark is not None and name != designated.NAME and not keeps_resolving(name):
+            tag = dark(device)
+            if tag is not None:
+                return Decision(layer=BLACKOUT, label=f"blackout {tag}", blocked=True, source=tag)
+
         lookup = getattr(store, "rewrite_for", None)
         rewrite = lookup(name) if lookup else settings.rewrites.get(name)
         if rewrite is not None and qtype in ("A", "AAAA"):
@@ -412,6 +420,11 @@ class Resolver:
         if layer in (DEVICE_RULE, SCHEDULE):
             self._metrics.savings.note(saved.RULE)
             return await self._refuse(query, name, qtype, started, device, known)
+        if layer == BLACKOUT:
+            self._metrics.savings.note(saved.RULE)
+            return await self._refuse(
+                query, name, qtype, started, device, known, label=decision.label
+            )
         if layer == APP:
             self._count_app(decision.source)
             self._metrics.savings.note(saved.APP)

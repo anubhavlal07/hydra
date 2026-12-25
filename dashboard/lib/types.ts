@@ -690,6 +690,7 @@ export type DigestLayer =
   | "blocklist"
   | "device rule"
   | "schedule"
+  | "blackout"
   | "safe search"
   | "paused"
   | "allowed"
@@ -821,6 +822,26 @@ export interface RuleGroup {
   when: string;
 }
 
+export interface BlackoutState {
+  tag: string;
+  days: number[];
+  starts_at: string;
+  ends_at: string;
+  active: boolean;
+  source: "manual" | "schedule" | "";
+  until: number | null;
+  scheduled: boolean;
+  when: string;
+}
+
+export interface BlackoutsResponse {
+  blackouts: BlackoutState[];
+  tags: string[];
+  devices: Record<string, string[]>;
+  editable: boolean;
+  timezone: string;
+}
+
 export interface RuleGroupsResponse {
   groups: RuleGroup[];
   active: string[];
@@ -889,6 +910,7 @@ export type DecisionLayer =
   | "paused"
   | "device rule"
   | "schedule"
+  | "blackout"
   | "allowed"
   | "app"
   | "blocklist"

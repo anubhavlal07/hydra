@@ -2,6 +2,7 @@ import type {
   AppBlock,
   AppCatalog,
   AppsResponse,
+  BlackoutsResponse,
   AccountRow,
   AlertsResponse,
   AuditResponse,
@@ -346,6 +347,28 @@ export const blocklistAllow = (listId: string, domain: string, action: "add" | "
 export const removeBlocklist = (listId: string) =>
   request<{ removed: boolean; id: string }>(`/api/blocklists/${encodeURIComponent(listId)}`, {
     method: "DELETE",
+  });
+
+export const getBlackouts = () => request<BlackoutsResponse>("/api/blackouts");
+
+export const startBlackout = (tag: string, minutes: number | null) =>
+  request<BlackoutsResponse>(`/api/blackouts/${encodeURIComponent(tag)}`, {
+    method: "PUT",
+    body: JSON.stringify({ minutes }),
+  });
+
+export const scheduleBlackout = (
+  tag: string,
+  body: { days: number[]; starts_at: string; ends_at: string },
+) =>
+  request<BlackoutsResponse>(`/api/blackouts/${encodeURIComponent(tag)}/schedule`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+
+export const endBlackout = (tag: string) =>
+  request<BlackoutsResponse>(`/api/blackouts/${encodeURIComponent(tag)}/end`, {
+    method: "POST",
   });
 
 export const getApps = () => request<AppsResponse>("/api/apps");

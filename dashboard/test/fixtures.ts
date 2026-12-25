@@ -1,6 +1,7 @@
 import type {
   AppCatalog,
   AppsResponse,
+  BlackoutsResponse,
   AccountsResponse,
   AlertStatus,
   BlocklistPresetsResponse,
@@ -678,6 +679,15 @@ export const auditResponse = (over: Record<string, unknown> = {}) => ({
     last_error: "",
     retention_days: 365,
   },
+  ...over,
+});
+
+export const blackouts = (over: Partial<BlackoutsResponse> = {}): BlackoutsResponse => ({
+  blackouts: [],
+  tags: ["kids"],
+  devices: { kids: ["Pixel"] },
+  editable: true,
+  timezone: "UTC",
   ...over,
 });
 

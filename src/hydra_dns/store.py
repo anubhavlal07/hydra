@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from . import localzones, pauses, safesearch, schedule
+from . import blackouts, localzones, pauses, safesearch, schedule
 from . import rules as ruleset
 from .config import DeviceConfig, device_token, settings
 from .decision import (
@@ -37,6 +37,9 @@ FN_RULES = "hydra_device_rules_set"
 FN_POLICY = "hydra_device_policy_set"
 FN_TAGS = "hydra_device_tags_set"
 FN_BUDGET = "hydra_device_budget_set"
+FN_BLACKOUTS = "hydra_blackouts_list"
+FN_BLACKOUT_SET = "hydra_blackout_set"
+FN_BLACKOUT_REMOVE = "hydra_blackout_remove"
 FN_GROUPS = "hydra_rule_groups_list"
 FN_GROUP_SET = "hydra_rule_group_set"
 FN_GROUP_REMOVE = "hydra_rule_group_remove"
@@ -355,6 +358,7 @@ class DeviceStore:
         self._active_checked: float = 0.0
         self._rewrites: dict[str, str] = dict(settings.rewrites)
         self._ptrs: dict[str, tuple[str, ...]] = localzones.ptr_index(self._rewrites)
+        self._blackouts: dict[str, blackouts.Blackout] = {}
         self.pauses = pauses.Pauses()
         self.last_sync_at: float = 0.0
         self.last_error: str = ""
@@ -468,6 +472,101 @@ class DeviceStore:
     def _replace_rewrites(self, rewrites: dict[str, str]) -> None:
         self._rewrites = rewrites
         self._ptrs = localzones.ptr_index(rewrites)
+
+    def _restore_blackouts(self) -> None:
+        path = self._cache_path
+        if path is None or not path.is_file():
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self._blackouts = blackouts.from_rows(payload.get("blackouts"))
+        except (OSError, ValueError, AttributeError) as exc:
+            log.warning("could not restore blackouts from %s: %s", path, exc)
+
+    async def _sync_blackouts(self) -> None:
+        try:
+            rows = await self._rpc(FN_BLACKOUTS, {})
+        except Exception as exc:
+            log.warning(
+                "blackout sync failed, keeping the %s in hand: %s", len(self._blackouts), exc
+            )
+            return
+
+        if isinstance(rows, list):
+            found = blackouts.from_rows(rows)
+            if found != self._blackouts:
+                self._blackouts = found
+                self._write_cache(self._devices)
+
+    @property
+    def blackouts(self) -> list[blackouts.Blackout]:
+        stamp = time.time()
+        return [b for _, b in sorted(self._blackouts.items()) if b.lasts(stamp)]
+
+    def blacked_out(self, device_id: str) -> str | None:
+        if not self._blackouts:
+            return None
+        device = self.get(device_id)
+        if device is None:
+            return None
+        for tag in device.tags:
+            item = self._blackouts.get(tag)
+            if item is not None and item.active():
+                return tag
+        return None
+
+    async def start_blackout(self, tag: str, minutes: int | None) -> None:
+        async with self._lock:
+            item = self._tagged(tag)
+            until = blackouts.FOREVER
+            if minutes is not None:
+                until = time.time() + min(max(1, minutes), blackouts.MAX_BLACKOUT_MINUTES) * 60
+            await self._write_blackout(replace(item, manual_until=until, skip_until=0.0))
+
+    async def schedule_blackout(
+        self, tag: str, days: list[int], starts_at: str, ends_at: str
+    ) -> None:
+        starts_at, ends_at = starts_at.strip(), ends_at.strip()
+        clearing = not starts_at and not ends_at
+        if not clearing:
+            start, end = schedule.minutes(starts_at), schedule.minutes(ends_at)
+            if start is None or end is None or start == end:
+                raise StoreError("a schedule needs a start and a different end, as HH:MM")
+        async with self._lock:
+            item = self._blackouts.get(tag) if clearing else self._tagged(tag)
+            if item is None:
+                return
+            await self._write_blackout(
+                replace(
+                    item,
+                    days=() if clearing else schedule.normalise_days(days),
+                    starts_at=starts_at,
+                    ends_at=ends_at,
+                    skip_until=0.0,
+                )
+            )
+
+    async def end_blackout(self, tag: str) -> None:
+        async with self._lock:
+            item = self._blackouts.get(tag)
+            if item is None:
+                raise StoreError(f"no blackout for tag {tag!r}")
+            moment = schedule.now()
+            skip = item.window_end(moment) if item.in_window(moment) else item.skip_until
+            await self._write_blackout(replace(item, manual_until=0.0, skip_until=skip))
+
+    def _tagged(self, tag: str) -> blackouts.Blackout:
+        if tag not in self.tags():
+            raise StoreError(f"no device carries the tag {tag!r}")
+        return self._blackouts.get(tag) or blackouts.Blackout(tag=tag)
+
+    async def _write_blackout(self, item: blackouts.Blackout) -> None:
+        if item.lasts(time.time()):
+            row = {f"p_{key}": value for key, value in item.as_row().items()}
+            await self._rpc(FN_BLACKOUT_SET, row)
+        else:
+            await self._rpc(FN_BLACKOUT_REMOVE, {"p_tag": item.tag})
+        await self._sync_blackouts()
 
     async def _sync_groups(self) -> None:
         try:
@@ -957,6 +1056,7 @@ class DeviceStore:
             "written_at": time.time(),
             "devices": [d.as_row() for d in devices],
             "rewrites": self._rewrites,
+            "blackouts": [b.as_row() for b in self._blackouts.values()],
         }
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -980,6 +1080,7 @@ class DeviceStore:
             rows = payload.get("devices") if isinstance(payload, dict) else None
             parsed = (_device_from_row(d, "cache") for d in (rows or []))
             devices = [device for device in parsed if device is not None]
+            self._blackouts = blackouts.from_rows(payload.get("blackouts"))
             cached_rewrites = payload.get("rewrites")
             if isinstance(cached_rewrites, dict) and cached_rewrites:
                 self._replace_rewrites({str(k): str(v) for k, v in cached_rewrites.items()})
@@ -1025,6 +1126,7 @@ class DeviceStore:
         self._adopt(self._rows_to_devices(rows))
         await self._sync_groups()
         await self._sync_rewrites()
+        await self._sync_blackouts()
         self.last_error = ""
         self.last_sync_at = time.time()
         self._synced_once = True
@@ -1035,6 +1137,7 @@ class DeviceStore:
             log.info("device storage not configured; using %s seed device(s)", len(self._seed))
             return
 
+        self._restore_blackouts()
         function = FN_SEED if settings.store_seed else FN_LIST
         payload = (
             {"p_devices": [{"id": d.id, "name": d.name} for d in self._seed]}
@@ -1051,6 +1154,7 @@ class DeviceStore:
 
         self._adopt(self._rows_to_devices(rows))
         await self._sync_rewrites()
+        await self._sync_blackouts()
         self.last_error = ""
         self.last_sync_at = time.time()
         self._synced_once = True

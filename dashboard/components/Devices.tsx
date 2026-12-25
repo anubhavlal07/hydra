@@ -32,6 +32,7 @@ import type { DeviceBudget, DeviceConfig, DevicesResponse } from "@/lib/types";
 import { type TemporaryRule, readTemporary, splitRules, timeLeft } from "@/lib/temporary";
 import { useFilters } from "@/lib/urlState";
 import { useApi } from "@/lib/useApi";
+import Blackout from "./Blackout";
 import { DeviceTags, FleetBar, ImportDevices, filterDevices } from "./DeviceFleet";
 import { useOpenDomain } from "./DomainSheet";
 import { PeriodToggle } from "./PeriodToggle";
@@ -249,6 +250,8 @@ export default function Devices({ onUnauthorized }: { onUnauthorized: () => void
         onUnauthorized={onUnauthorized}
       />
 
+      <Blackout onUnauthorized={onUnauthorized} />
+
       <FleetBar
         devices={devices.data.devices}
         tags={devices.data.tags ?? []}
@@ -422,6 +425,8 @@ function DeviceList({
       />
 
       {notices}
+
+      <Blackout onUnauthorized={onUnauthorized} />
 
       <SearchInput
         value={search}
