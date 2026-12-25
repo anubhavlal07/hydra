@@ -34,7 +34,9 @@ class AdGuardAccount:
         self.config = config
         self.label = config.label
         self._client = client
-        self._auth = TokenManager(config.label, config.username, config.password, client, sessions)
+        self._auth = TokenManager(
+            config.label, config.username, config.password, client, sessions, config.api_key
+        )
 
         self.enabled: bool = config.enabled
         self.doh_url: str = config.doh_url
@@ -60,7 +62,10 @@ class AdGuardAccount:
                 response = await self._client.request(
                     method,
                     f"{API_BASE}{path}",
-                    headers={"authorization": f"Bearer {token}", "accept": "application/json"},
+                    headers={
+                        "authorization": f"{self._auth.scheme} {token}",
+                        "accept": "application/json",
+                    },
                     timeout=25.0,
                     **kwargs,
                 )
@@ -72,12 +77,16 @@ class AdGuardAccount:
                 self._auth.invalidate()
                 continue
 
+            if response.status_code == 401:
+                self._auth.rejected()
+
             if response.status_code >= 400:
                 detail = _error_detail(response)
                 self.last_error = detail
                 raise AdGuardError(self.label, detail, response.status_code)
 
             self.last_error = ""
+            self._auth.accepted()
             if not response.content:
                 return None
             try:
@@ -275,6 +284,7 @@ class AdGuardAccount:
             "username": self.config.redacted,
             "enabled": self.enabled,
             "auth": self._auth.snapshot(),
+            "api_key": bool(self.config.api_key),
             "device_id": self.device_id or None,
             "device_name": self.device_name or None,
             "dns_server_id": self.dns_server_id or None,
@@ -287,6 +297,10 @@ class AdGuardAccount:
             "last_error": self.last_error,
         }
 
+    def use_api_key(self, config: AccountConfig) -> None:
+        self.config = config
+        self._auth.use_api_key(config.api_key)
+
     def force_reauth(self) -> None:
         self._auth.invalidate()
 
@@ -296,6 +310,23 @@ class AdGuardAccount:
 
     async def close(self) -> None:
         await self._auth.revoke()
+
+
+async def key_problem(client: httpx.AsyncClient, api_key: str, username: str) -> str:
+    try:
+        response = await client.get(
+            f"{API_BASE}/oapi/v1/user",
+            headers={"authorization": f"ApiKey {api_key}", "accept": "application/json"},
+            timeout=20.0,
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        return f"could not check the key with AdGuard: {type(exc).__name__}"
+    if response.status_code != 200:
+        return f"AdGuard refused that key: {_error_detail(response)}"
+    email = str(response.json().get("email") or "")
+    if email.lower() != username.lower():
+        return "that key belongs to a different AdGuard account"
+    return ""
 
 
 _DEVICE_NAME = "Hydra DNS"

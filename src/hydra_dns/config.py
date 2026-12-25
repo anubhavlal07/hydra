@@ -74,6 +74,7 @@ class AccountConfig:
     device_id: str = ""
     doh_url: str = ""
     enabled: bool = True
+    api_key: str = ""
 
     @property
     def redacted(self) -> str:
@@ -139,6 +140,7 @@ def _parse_accounts(raw: str) -> list[AccountConfig]:
                 device_id=str(item.get("device_id", "")).strip(),
                 doh_url=str(item.get("doh_url", "")).strip().rstrip("/"),
                 enabled=bool(item.get("enabled", True)),
+                api_key=str(item.get("api_key", "")).strip(),
             )
         )
     return accounts

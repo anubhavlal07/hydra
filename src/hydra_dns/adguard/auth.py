@@ -39,12 +39,14 @@ class TokenManager:
         password: str,
         client: httpx.AsyncClient,
         sessions: SessionStore | None = None,
+        api_key: str = "",
     ) -> None:
         self.label = label
         self._username = username
         self._password = password
         self._client = client
         self._sessions = sessions
+        self.api_key = api_key
 
         self._access_token = ""
         self._refresh_token = sessions.get(username) if sessions else ""
@@ -58,6 +60,8 @@ class TokenManager:
 
     @property
     def authenticated(self) -> bool:
+        if self.api_key:
+            return not self.last_error
         return bool(self._access_token) and time.monotonic() < self._expires_at
 
     @property
@@ -77,7 +81,31 @@ class TokenManager:
             "consecutive_failures": self.consecutive_failures,
         }
 
+    @property
+    def scheme(self) -> str:
+        return "ApiKey" if self.api_key else "Bearer"
+
+    def use_api_key(self, api_key: str) -> None:
+        self.api_key = api_key
+        self.invalidate()
+        self.last_error = ""
+        self.consecutive_failures = 0
+
+    def accepted(self) -> None:
+        if self.api_key:
+            self.last_error = ""
+            self.consecutive_failures = 0
+            self.last_success_at = time.time()
+
+    def rejected(self) -> None:
+        if self.api_key:
+            self.consecutive_failures += 1
+            self.last_error = "AdGuard rejected the API key"
+
     async def token(self) -> str:
+        if self.api_key:
+            return self.api_key
+
         if self.authenticated:
             return self._access_token
 

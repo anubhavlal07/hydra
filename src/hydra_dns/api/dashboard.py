@@ -24,6 +24,7 @@ from ..adguard.aggregate import (
     quota_rollup,
 )
 from ..adguard.auth import AuthError, TokenManager
+from ..adguard.client import key_problem
 from ..config import AccountConfig, settings
 from ..policy_store import TRACKED, saved_rules, settings_diff, settings_of
 from ..policy_store import diff as diff_rules_against
@@ -187,6 +188,40 @@ async def add_account(request: Request, body: AccountBody) -> dict:
         "serving": bool(account.doh_url),
         "policy_sync": adoption,
     }
+
+
+class AccountKeyBody(BaseModel):
+    api_key: str = Field(max_length=512)
+
+
+@router.put("/accounts/{label}/api-key", dependencies=[WriteDep])
+async def set_account_api_key(request: Request, label: str, body: AccountKeyBody) -> dict:
+    state = _state(request)
+    store = state.account_store
+    current = store.get(label)
+    account = next((a for a in state.manager.accounts if a.label == label), None)
+    if current is None or account is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "no such account"}
+        )
+
+    api_key = body.api_key.strip()
+    request.state.audit_detail = {"label": label, "api_key": "set" if api_key else "removed"}
+    if api_key:
+        problem = await key_problem(state.http, api_key, current.username)
+        if problem:
+            raise HTTPException(status_code=400, detail={"code": "bad_key", "message": problem})
+
+    try:
+        updated = store.set_api_key(label, api_key)
+    except AccountStoreError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "rejected", "message": str(exc)}
+        ) from exc
+
+    account.use_api_key(updated)
+    state.manager.invalidate_stats_cache()
+    return {"account": account.snapshot()}
 
 
 class AccountEnabledBody(BaseModel):
@@ -1046,6 +1081,7 @@ async def backup(request: Request, accounts: bool = Query(default=True)) -> dict
                 "username": a.username,
                 "password": a.password,
                 "enabled": a.enabled,
+                "api_key": a.api_key,
             }
             for a in state.account_store.accounts
         ]
@@ -1159,13 +1195,22 @@ async def restore(request: Request, body: RestoreBody) -> dict:
             continue
         if any(a.username.lower() == username.lower() for a in store.accounts):
             continue
-        try:
-            await TokenManager("restored account", username, password, state.http).token()
-        except AuthError as exc:
-            skipped.append(f"account {username}: AdGuard refused that sign-in: {exc}")
-            continue
+        api_key = str(row.get("api_key") or "").strip()
+        if api_key:
+            problem = await key_problem(state.http, api_key, username)
+            if problem:
+                skipped.append(f"account {username}: {problem}")
+                continue
+        else:
+            try:
+                await TokenManager("restored account", username, password, state.http).token()
+            except AuthError as exc:
+                skipped.append(f"account {username}: AdGuard refused that sign-in: {exc}")
+                continue
         try:
             config = store.add(username, password, str(row.get("label") or "") or None)
+            if api_key:
+                config = store.set_api_key(config.label, api_key)
             await state.manager.add_account(config)
             added["accounts"] += 1
             adoption = state.manager.policy_adoption.get(config.label) or {}

@@ -133,6 +133,7 @@ class AccountStore:
                     device_id=str(row.get("device_id") or ""),
                     doh_url=str(row.get("doh_url") or ""),
                     enabled=bool(row.get("enabled", True)),
+                    api_key=str(row.get("api_key") or ""),
                 )
                 for row in rows
                 if row.get("label") and row.get("username")
@@ -183,6 +184,7 @@ class AccountStore:
                     "device_id": a.device_id,
                     "doh_url": a.doh_url,
                     "enabled": a.enabled,
+                    "api_key": a.api_key,
                 }
                 for a in self._accounts
             ],
@@ -288,6 +290,27 @@ class AccountStore:
             )
 
         updated = dataclasses.replace(account, enabled=enabled)
+        previous = list(self._accounts)
+        self._accounts = [updated if a.label == label else a for a in self._accounts]
+        try:
+            self._write()
+        except OSError as exc:
+            self._accounts = previous
+            raise AccountStoreError(f"could not save the account list: {exc}") from exc
+        return updated
+
+    def set_api_key(self, label: str, api_key: str) -> AccountConfig:
+        if not self.configured:
+            raise AccountStoreError(
+                "no account store is configured, so accounts can only be changed in "
+                "HYDRA_ADGUARD_ACCOUNTS on the host"
+            )
+
+        account = self.get(label)
+        if account is None:
+            raise AccountStoreError(f"no account is labelled {label!r}")
+
+        updated = dataclasses.replace(account, api_key=api_key)
         previous = list(self._accounts)
         self._accounts = [updated if a.label == label else a for a in self._accounts]
         try:
