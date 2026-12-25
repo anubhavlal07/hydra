@@ -25,7 +25,7 @@ from ..adguard.aggregate import (
 )
 from ..adguard.auth import AuthError, TokenManager
 from ..config import AccountConfig, settings
-from ..policy_store import TRACKED, settings_diff, settings_of
+from ..policy_store import TRACKED, saved_rules, settings_diff, settings_of
 from ..policy_store import diff as diff_rules_against
 from ..resolver.metrics import RECENT_QUERIES
 from ..resolver.service import answer_to_json, build_query
@@ -687,12 +687,7 @@ async def change_rule(request: Request, body: RuleBody) -> dict:
             },
         )
 
-    current = [
-        entry["rule"]
-        for entry in policy.diff_rules({label: policy.rules_of(s) for label, s in results.items()})[
-            "rules"
-        ]
-    ]
+    current = _union_of_rules(results)
 
     if body.action == "block":
         rules = policy.with_rule(current, block)
@@ -706,6 +701,18 @@ async def change_rule(request: Request, body: RuleBody) -> dict:
     payload["action"] = body.action
     payload["rules"] = rules
     return payload
+
+
+def _union_of_rules(per_account: dict[str, Any]) -> list[str]:
+    merged = policy.diff_rules({label: policy.rules_of(s) for label, s in per_account.items()})
+    return [entry["rule"] for entry in merged["rules"]]
+
+
+async def _rules_to_record(state: Any, changes: dict[str, Any]) -> list[str]:
+    if "rules" in changes:
+        return [str(rule) for rule in (changes["rules"] or [])]
+    per_account, _ = await state.manager.read_policy()
+    return _union_of_rules(per_account)
 
 
 async def _write_policy(request: Request, changes: dict[str, Any], note: str = "") -> dict:
@@ -731,11 +738,11 @@ async def _write_policy(request: Request, changes: dict[str, Any], note: str = "
     )
 
     versions = getattr(state, "policy_versions", None)
-    if versions is not None:
+    if versions is not None and versions.configured:
         await versions.record(
             actor_of(request),
             note or ", ".join(sorted(changes)),
-            [str(rule) for rule in (changes.get("rules") or [])],
+            await _rules_to_record(state, changes),
             {k: v for k, v in changes.items() if k != "rules"},
         )
 
@@ -851,7 +858,9 @@ async def policy_versions(request: Request, limit: int = Query(50, ge=1, le=200)
 
     current_rules, current_settings, _ = await _current_policy(request)
     for row in rows:
-        row["diff"] = diff_rules_against(current_rules, [str(r) for r in (row.get("rules") or [])])
+        kept = saved_rules(row)
+        row["rules"] = current_rules if kept is None else kept
+        row["diff"] = diff_rules_against(current_rules, row["rules"])
         row["settings_diff"] = settings_diff(current_settings, row.get("settings") or {})
 
     return {"versions": rows, "available": True, "current_rules": len(current_rules)}
@@ -875,10 +884,16 @@ async def restore_policy_version(request: Request, version_id: int) -> dict:
             status_code=404, detail={"code": "not_found", "message": "no such policy version"}
         )
 
-    changes: dict[str, Any] = {"rules": [str(r) for r in (found.get("rules") or [])]}
+    kept = saved_rules(found)
+    changes: dict[str, Any] = {} if kept is None else {"rules": kept}
     for key, value in (found.get("settings") or {}).items():
         if key in TRACKED:
             changes[key] = value
+    if not changes:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "nothing_to_do", "message": "that version holds nothing to restore"},
+        )
 
     payload = await _write_policy(request, changes, note=f"restored version {version_id}")
     payload["restored"] = version_id

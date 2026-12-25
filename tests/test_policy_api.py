@@ -395,3 +395,74 @@ async def test_youtube_restricted_mode_is_turned_off_on_every_account() -> None:
     }
     assert after["engines_safe_search"]["value"] is True
     assert all(a.settings["parental_control_settings"]["enabled"] for a in accounts)
+
+
+class FakeVersions:
+    configured = True
+
+    def __init__(self, *rows: dict[str, Any]) -> None:
+        self.rows = list(rows)
+        self.recorded: list[list[str]] = []
+
+    async def record(self, actor, note, rules, settings_map) -> None:
+        self.recorded.append(list(rules))
+
+    async def list(self, limit: int = 50) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.rows]
+
+    async def get(self, version_id: int) -> dict[str, Any] | None:
+        return next((row for row in self.rows if row["id"] == version_id), None)
+
+
+EMPTY_BY_MISTAKE = {"id": 1, "note": "protection", "rules": [], "settings": {"protection": False}}
+EMPTIED_ON_PURPOSE = {"id": 2, "note": "rules, rules_enabled", "rules": [], "settings": {}}
+
+
+@respx.mock
+async def test_a_settings_only_change_records_the_live_rules(accounts) -> None:
+    mock_upstream()
+    versions = FakeVersions()
+    async with client() as http:
+        from hydra_dns.main import app
+
+        pin(app, accounts)
+        app.state.policy_versions = versions
+        await signed_in(http)
+        await http.put("/api/policy", json={"protection": False})
+
+    assert versions.recorded == [["||ads.example^", "||tracker.example^"]]
+
+
+@respx.mock
+async def test_restoring_a_version_saved_without_rules_keeps_them(accounts) -> None:
+    mock_upstream()
+    async with client() as http:
+        from hydra_dns.main import app
+
+        pin(app, accounts)
+        app.state.policy_versions = FakeVersions(EMPTY_BY_MISTAKE)
+        await signed_in(http)
+        listed = (await http.get("/api/policy/versions")).json()["versions"][0]
+        restored = await http.post("/api/policy/versions/1/restore")
+
+    assert listed["diff"]["removed"] == []
+    assert restored.status_code == 200
+    assert accounts[0].settings["user_rules_settings"]["rules"] == [
+        "||ads.example^",
+        "||tracker.example^",
+    ]
+    assert accounts[0].settings["protection_enabled"] is False
+
+
+@respx.mock
+async def test_restoring_deliberately_emptied_rules_still_empties_them(accounts) -> None:
+    mock_upstream()
+    async with client() as http:
+        from hydra_dns.main import app
+
+        pin(app, accounts)
+        app.state.policy_versions = FakeVersions(EMPTIED_ON_PURPOSE)
+        await signed_in(http)
+        await http.post("/api/policy/versions/2/restore")
+
+    assert accounts[0].settings["user_rules_settings"]["rules"] == []

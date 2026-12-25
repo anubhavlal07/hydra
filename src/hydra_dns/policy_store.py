@@ -91,6 +91,13 @@ class PolicyVersions:
         }
 
 
+def saved_rules(row: dict) -> list[str] | None:
+    rules = [str(r) for r in (row.get("rules") or [])]
+    if rules or "rules" in str(row.get("note") or "").split(", "):
+        return rules
+    return None
+
+
 def settings_of(summary: dict) -> dict:
     found: dict[str, object] = {}
     for key in TRACKED:
