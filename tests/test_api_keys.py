@@ -47,10 +47,10 @@ async def test_a_rejected_key_is_reported() -> None:
 @respx.mock
 async def test_a_key_is_saved_only_for_its_own_account(monkeypatch, tmp_path) -> None:
     mock_upstream()
-    owner = respx.get(f"{API_BASE}/oapi/v1/user")
+    owner = respx.get(f"{API_BASE}/oapi/v2/devices")
     owner.side_effect = [
-        httpx.Response(200, json={"email": "someone@example.test"}),
-        httpx.Response(200, json={"email": USER.upper()}),
+        httpx.Response(200, json={"items": [{"id": "someone-else"}]}),
+        httpx.Response(200, json={"items": [{"id": "dev1"}]}),
     ]
     async with client() as http:
         from hydra_dns import accounts_store
@@ -63,6 +63,7 @@ async def test_a_key_is_saved_only_for_its_own_account(monkeypatch, tmp_path) ->
             type("S", (), {"accounts_file": str(path)})(),
         )
         app.state.manager.accounts = [AdGuardAccount(config(), app.state.http)]
+        app.state.manager.accounts[0].device_id = "dev1"
         app.state.account_store._accounts = [config()]
         await http.post("/api/login", json={"password": PASSWORD})
         wrong = await http.put("/api/accounts/one/api-key", json={"api_key": "k1"})

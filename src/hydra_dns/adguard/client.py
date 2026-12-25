@@ -312,20 +312,23 @@ class AdGuardAccount:
         await self._auth.revoke()
 
 
-async def key_problem(client: httpx.AsyncClient, api_key: str, username: str) -> str:
+async def key_problem(client: httpx.AsyncClient, api_key: str, device_id: str = "") -> str:
+    path = "/oapi/v2/devices" if device_id else "/oapi/v1/account/limits"
     try:
         response = await client.get(
-            f"{API_BASE}/oapi/v1/user",
+            f"{API_BASE}{path}",
+            params={"limit": 100} if device_id else None,
             headers={"authorization": f"ApiKey {api_key}", "accept": "application/json"},
             timeout=20.0,
         )
+        if response.status_code != 200:
+            return f"AdGuard refused that key: {_error_detail(response)}"
+        if device_id:
+            owned = {item.get("id") for item in response.json().get("items") or []}
+            if device_id not in owned:
+                return "that key belongs to a different AdGuard account"
     except (httpx.HTTPError, ValueError) as exc:
         return f"could not check the key with AdGuard: {type(exc).__name__}"
-    if response.status_code != 200:
-        return f"AdGuard refused that key: {_error_detail(response)}"
-    email = str(response.json().get("email") or "")
-    if email.lower() != username.lower():
-        return "that key belongs to a different AdGuard account"
     return ""
 
 

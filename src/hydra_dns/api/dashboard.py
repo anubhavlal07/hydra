@@ -208,7 +208,7 @@ async def set_account_api_key(request: Request, label: str, body: AccountKeyBody
     api_key = body.api_key.strip()
     request.state.audit_detail = {"label": label, "api_key": "set" if api_key else "removed"}
     if api_key:
-        problem = await key_problem(state.http, api_key, current.username)
+        problem = await key_problem(state.http, api_key, account.device_id or current.device_id)
         if problem:
             raise HTTPException(status_code=400, detail={"code": "bad_key", "message": problem})
 
@@ -1197,7 +1197,7 @@ async def restore(request: Request, body: RestoreBody) -> dict:
             continue
         api_key = str(row.get("api_key") or "").strip()
         if api_key:
-            problem = await key_problem(state.http, api_key, username)
+            problem = await key_problem(state.http, api_key)
             if problem:
                 skipped.append(f"account {username}: {problem}")
                 continue
