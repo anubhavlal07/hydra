@@ -118,6 +118,7 @@ export const overview = (over: Partial<Overview> = {}): Overview => ({
     fallback: null,
   },
   attention: [],
+  attention_dismissed_until: null,
   certificate: { known: true, expires_at: 1_800_000_000, days_left: 44 },
   prefetch: { enabled: true, renewed: 812, failed: 2, min_hits: 3, window_s: 300, warmed: 640 },
   devices: 3,

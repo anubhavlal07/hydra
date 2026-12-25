@@ -155,7 +155,9 @@ def newcomer(monkeypatch, fresh: FakeAccount) -> None:
     fresh.discover_upstream = nothing
     fresh.fetch_limits = nothing
     fresh.requests_limit = -1
-    monkeypatch.setattr(manager_module, "AdGuardAccount", lambda config, client: fresh)
+    monkeypatch.setattr(
+        manager_module, "AdGuardAccount", lambda config, client, sessions=None: fresh
+    )
 
 
 async def test_a_new_account_takes_the_pools_agreed_policy(monkeypatch) -> None:

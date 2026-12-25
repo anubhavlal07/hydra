@@ -13,6 +13,7 @@ from ..config import AccountConfig, settings
 from ..resolver.upstream import Upstream, UpstreamPool
 from . import policy
 from .client import AdGuardAccount, AdGuardError
+from .sessions import SessionStore
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ class AccountManager:
     def __init__(self, pool: UpstreamPool, client: httpx.AsyncClient) -> None:
         self._client = client
         self._pool = pool
+        self.sessions = SessionStore.from_settings()
         self.accounts: list[AdGuardAccount] = []
         self._tasks: list[asyncio.Task] = []
         self._stats_cache: dict[str, tuple[float, Any]] = {}
@@ -38,7 +40,7 @@ class AccountManager:
         self.policy_adoption: dict[str, dict[str, Any]] = {}
 
     def configure(self, configs: list[AccountConfig]) -> None:
-        self.accounts = [AdGuardAccount(cfg, self._client) for cfg in configs]
+        self.accounts = [AdGuardAccount(cfg, self._client, self.sessions) for cfg in configs]
         self._sync_pool()
 
     def start_background(self) -> None:
@@ -200,7 +202,7 @@ class AccountManager:
                 upstream.quota_used = account.requests_used
 
     async def add_account(self, config: AccountConfig) -> AdGuardAccount:
-        account = AdGuardAccount(config, self._client)
+        account = AdGuardAccount(config, self._client, self.sessions)
         try:
             await account.discover_upstream()
         except AdGuardError:

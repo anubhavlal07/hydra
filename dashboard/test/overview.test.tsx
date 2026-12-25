@@ -28,6 +28,26 @@ const routes = (over: Record<string, unknown> = {}) => {
   };
 };
 
+const dismissibleApi = () => {
+  let until: number | null = null;
+  const pulse = () => ({
+    ...routes({
+      "/api/overview": overview({
+        attention: ["certificate expires in 6 days"],
+        attention_dismissed_until: until,
+      }),
+    })["/api/pulse"],
+  });
+  return mockApi({
+    "/api/pulse": pulse,
+    "/api/stats/timeline": statsTimeline(),
+    "POST /api/attention/dismiss": () => {
+      until = 1_800_000_000;
+      return { attention_dismissed_until: until };
+    },
+  });
+};
+
 describe("Overview", () => {
   it("leads with the pooled allowance and the accounts behind it", async () => {
     reducedMotion();
@@ -190,6 +210,49 @@ describe("Overview", () => {
 
     expect(await screen.findByText("certificate expires in 6 days")).toBeInTheDocument();
     expect(screen.getByText("tv is over its hourly budget")).toBeInTheDocument();
+  });
+
+  it("asks the resolver to dismiss the attention card for the day", async () => {
+    reducedMotion();
+    const api = dismissibleApi();
+
+    render(<Overview onUnauthorized={noop} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss for today" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("certificate expires in 6 days")).not.toBeInTheDocument(),
+    );
+    const dismissed = api.calls.find((call) => call.path === "/api/attention/dismiss");
+    expect(dismissed?.method).toBe("POST");
+  });
+
+  it("offers no dismissal against a resolver that cannot record one", async () => {
+    reducedMotion();
+    const older = overview({ attention: ["certificate expires in 6 days"] });
+    delete (older as Partial<typeof older>).attention_dismissed_until;
+    mockApi(routes({ "/api/overview": older }));
+
+    render(<Overview onUnauthorized={noop} />);
+
+    expect(await screen.findByText("certificate expires in 6 days")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss for today" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the attention card hidden while the resolver reports it dismissed", async () => {
+    reducedMotion();
+    mockApi(
+      routes({
+        "/api/overview": overview({
+          attention: ["certificate expires in 6 days"],
+          attention_dismissed_until: 1_800_000_000,
+        }),
+      }),
+    );
+
+    render(<Overview onUnauthorized={noop} />);
+
+    expect(await screen.findByText("Pooled allowance left")).toBeInTheDocument();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
   });
 
   it("explains the fallback rather than the attention list when the pool is spent", async () => {
@@ -378,6 +441,38 @@ describe("Overview on a phone", () => {
     const first = await screen.findByText("certificate expires in 6 days");
     expect(first.closest('[data-slot="row"]')).toBeTruthy();
     expect(screen.getByText("tv is over its hourly budget")).toBeInTheDocument();
+  });
+
+  it("dismisses the attention rows for the day from the phone", async () => {
+    phoneWidth();
+    const api = dismissibleApi();
+
+    render(<Overview onUnauthorized={noop} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss for today" }));
+
+    await waitFor(() =>
+      expect(screen.queryByText("certificate expires in 6 days")).not.toBeInTheDocument(),
+    );
+    expect(api.calls.some((call) => call.path === "/api/attention/dismiss")).toBe(true);
+  });
+
+  it("still lists setup warnings on a phone after attention is dismissed", async () => {
+    phoneWidth();
+    mockApi(
+      routes({
+        "/api/overview": overview({
+          attention: ["certificate expires in 6 days"],
+          attention_dismissed_until: 1_800_000_000,
+          warnings: ["HYDRA_PASSWORD is not set"],
+        }),
+      }),
+    );
+
+    render(<Overview onUnauthorized={noop} />);
+
+    expect(await screen.findByText("HYDRA_PASSWORD is not set")).toBeInTheDocument();
+    expect(screen.queryByText("certificate expires in 6 days")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss for today" })).not.toBeInTheDocument();
   });
 
   it("puts the internals and the upstream table one tap away", async () => {

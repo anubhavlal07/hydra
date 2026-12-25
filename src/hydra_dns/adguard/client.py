@@ -9,6 +9,7 @@ import httpx
 
 from ..config import AccountConfig
 from .auth import AuthError, TokenManager
+from .sessions import SessionStore
 
 log = logging.getLogger(__name__)
 
@@ -24,11 +25,16 @@ class AdGuardError(RuntimeError):
 
 
 class AdGuardAccount:
-    def __init__(self, config: AccountConfig, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        config: AccountConfig,
+        client: httpx.AsyncClient,
+        sessions: SessionStore | None = None,
+    ) -> None:
         self.config = config
         self.label = config.label
         self._client = client
-        self._auth = TokenManager(config.label, config.username, config.password, client)
+        self._auth = TokenManager(config.label, config.username, config.password, client, sessions)
 
         self.enabled: bool = config.enabled
         self.doh_url: str = config.doh_url

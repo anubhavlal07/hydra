@@ -1,6 +1,6 @@
 "use client";
 
-import { getPulse, getStatsTimeline } from "@/lib/api";
+import { dismissAttention, getPulse, getStatsTimeline } from "@/lib/api";
 import { ago, clockTime, compact, duration, full, ms, percent } from "@/lib/format";
 import { useIsPhone } from "@/lib/media";
 import { useSection } from "@/lib/nav";
@@ -21,6 +21,7 @@ import { PeriodToggle } from "./PeriodToggle";
 import {
   Alert,
   Badge,
+  Button,
   Card,
   CardHeader,
   CardTitle,
@@ -140,13 +141,25 @@ export default function Overview({ onUnauthorized }: { onUnauthorized: () => voi
   const live = resolver.data;
   const balance = pool?.balance;
   const fallbackOn = pool?.fallback?.active === true;
+  const attentionDismissed = overview.data.attention_dismissed_until != null;
+  const dismissAttentionToday =
+    overview.data.attention_dismissed_until === undefined
+      ? undefined
+      : () => void dismissAttention().then(pulse.refresh, pulse.refresh);
   const spentWithoutFallback = pool?.spent === true && !fallbackOn;
 
   const notices = (
     <>
-      {attention && attention.length > 0 && !fallbackOn && (
+      {attention && attention.length > 0 && !fallbackOn && !attentionDismissed && (
         <Alert tone="danger">
-          <b>Needs attention</b>
+          <div className="flex items-start justify-between gap-3">
+            <b>Needs attention</b>
+            {dismissAttentionToday && (
+              <Button size="xs" variant="ghost" onClick={dismissAttentionToday}>
+                Dismiss for today
+              </Button>
+            )}
+          </div>
           <ul className="mt-1.5 mb-0 list-disc pl-5">
             {attention.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -206,6 +219,8 @@ export default function Overview({ onUnauthorized }: { onUnauthorized: () => voi
         reporting={reporting}
         headroom={headroom}
         fallbackOn={fallbackOn}
+        attentionDismissed={attentionDismissed}
+        onDismissAttention={dismissAttentionToday}
         spentWithoutFallback={spentWithoutFallback}
       />
     );
@@ -495,6 +510,8 @@ interface PhoneProps {
   reporting: boolean;
   headroom: number | null;
   fallbackOn: boolean;
+  attentionDismissed: boolean;
+  onDismissAttention?: () => void;
   spentWithoutFallback: boolean;
 }
 
@@ -590,7 +607,8 @@ function OverviewPhone(props: PhoneProps) {
 
   const { data, live, reporting, headroom, adguard, window, setWindow } = props;
   const { quota, resolver: summary, cache, accounts, attention } = data;
-  const reasons = [...(props.fallbackOn ? [] : (attention ?? [])), ...data.warnings];
+  const dismissible = props.fallbackOn || props.attentionDismissed ? [] : (attention ?? []);
+  const reasons = [...dismissible, ...data.warnings];
 
   return (
     <Screen>
@@ -637,6 +655,14 @@ function OverviewPhone(props: PhoneProps) {
         <Group
           heading="Needs attention"
           info="Each of these is something the resolver reported, not a guess."
+          action={
+            dismissible.length > 0 &&
+            props.onDismissAttention && (
+              <Button size="xs" variant="ghost" onClick={props.onDismissAttention}>
+                Dismiss for today
+              </Button>
+            )
+          }
         >
           {reasons.map((reason) => {
             const to = destinationFor(reason);

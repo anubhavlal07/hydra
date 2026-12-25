@@ -466,6 +466,9 @@ export const revokeToken = (id: string) =>
 
 export const getAlerts = () => request<AlertsResponse>("/api/alerts");
 
+export const dismissAttention = () =>
+  request<{ attention_dismissed_until: number }>("/api/attention/dismiss", { method: "POST" });
+
 export const sendTestAlert = () =>
   request<{ sent: boolean; error: string | null }>("/api/alerts/test", { method: "POST" });
 

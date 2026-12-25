@@ -28,6 +28,7 @@ from .blocklists import Blocklists
 from .certwatch import watcher
 from .config import settings
 from .digest import Digest
+from .dismissal import AttentionDismissal
 from .metrics_store import MetricsStore
 from .policy_store import PolicyVersions
 from .push import PushSender
@@ -142,6 +143,7 @@ async def lifespan(app: FastAPI):
     app.state.push = push
     alerts = AlertDispatcher(client, lambda: _attention_for(app), push, once=watch.once_per_episode)
     app.state.alerts = alerts
+    app.state.attention_dismissal = AttentionDismissal()
     policy_drift = drift.build(manager, settings)
     app.state.policy_drift = policy_drift
     weekly = Digest(

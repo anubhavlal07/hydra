@@ -369,6 +369,7 @@ class Settings:
         default_factory=lambda: _env_int("HYDRA_APP_CATALOG_REFRESH", 86_400)
     )
     accounts_file: str = field(default_factory=lambda: _env("HYDRA_ACCOUNTS_FILE"))
+    sessions_file: str = field(default_factory=lambda: _env("HYDRA_SESSIONS_FILE"))
     metrics_persist: bool = field(default_factory=lambda: _env_bool("HYDRA_METRICS_PERSIST", False))
     metrics_flush_s: int = field(default_factory=lambda: _env_int("HYDRA_METRICS_FLUSH", 60))
 

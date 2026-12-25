@@ -103,6 +103,7 @@ async def overview(request: Request) -> dict:
             quiet=quiet.quiet_names(state),
             drift=drift.findings(state),
         ),
+        "attention_dismissed_until": state.attention_dismissal.until(),
         "certificate": certificate,
         "prefetch": getattr(state, "prefetch", None).snapshot()
         if getattr(state, "prefetch", None)
@@ -110,6 +111,13 @@ async def overview(request: Request) -> dict:
         "devices": len(_state(request).devices.devices),
         "saved": _savings(state, metrics, rollup["requests_limit"]),
     }
+
+
+@router.post("/attention/dismiss", dependencies=[WriteDep])
+async def dismiss_attention(request: Request) -> dict:
+    until = _state(request).attention_dismissal.dismiss()
+    log.info("needs-attention card dismissed until local midnight")
+    return {"attention_dismissed_until": until}
 
 
 def _savings(state: Any, metrics: Any, allowance: int) -> dict | None:

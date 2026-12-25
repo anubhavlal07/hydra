@@ -7,6 +7,8 @@ import time
 
 import httpx
 
+from .sessions import SessionStore
+
 log = logging.getLogger(__name__)
 
 TOKEN_URL = "https://api.adguard-dns.io/oapi/v1/oauth_token"
@@ -16,19 +18,36 @@ MIN_RETRY_S = 10.0
 MAX_RETRY_S = 1800.0
 
 
+REJECTED_STATUSES = frozenset({400, 401, 403})
+
+
 class AuthError(RuntimeError):
-    pass
+    def __init__(self, detail: str, status: int = 0) -> None:
+        super().__init__(detail)
+        self.status = status
+
+    @property
+    def rejected(self) -> bool:
+        return self.status in REJECTED_STATUSES
 
 
 class TokenManager:
-    def __init__(self, label: str, username: str, password: str, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        label: str,
+        username: str,
+        password: str,
+        client: httpx.AsyncClient,
+        sessions: SessionStore | None = None,
+    ) -> None:
         self.label = label
         self._username = username
         self._password = password
         self._client = client
+        self._sessions = sessions
 
         self._access_token = ""
-        self._refresh_token = ""
+        self._refresh_token = sessions.get(username) if sessions else ""
         self._expires_at = 0.0
         self._lock = asyncio.Lock()
 
@@ -80,10 +99,15 @@ class TokenManager:
                     )
                     return self._access_token
                 except AuthError as exc:
+                    if not exc.rejected:
+                        raise
                     log.warning(
-                        "%s: refresh failed (%s), falling back to password", self.label, exc
+                        "%s: AdGuard rejected the saved refresh token (%s), falling back to "
+                        "password",
+                        self.label,
+                        exc,
                     )
-                    self._refresh_token = ""
+                    self._forget_refresh_token()
 
             await self._grant(
                 {
@@ -114,7 +138,7 @@ class TokenManager:
         if response.status_code != 200:
             detail = _describe(response)
             self._note_failure(detail)
-            raise AuthError(detail)
+            raise AuthError(detail, response.status_code)
 
         try:
             payload = response.json()
@@ -128,7 +152,9 @@ class TokenManager:
             raise AuthError("no access_token in response")
 
         self._access_token = access
-        self._refresh_token = payload.get("refresh_token", self._refresh_token)
+        self._refresh_token = payload.get("refresh_token") or self._refresh_token
+        if self._sessions:
+            self._sessions.put(self._username, self._refresh_token)
         lifetime = int(payload.get("expires_in", 3600))
         self._expires_at = time.monotonic() + max(60, lifetime - REFRESH_MARGIN_S)
 
@@ -136,7 +162,17 @@ class TokenManager:
         self.last_success_at = time.time()
         self.consecutive_failures = 0
         self._retry_after = 0.0
-        log.info("%s: authenticated, token valid for %ss", self.label, lifetime)
+        log.info(
+            "%s: authenticated with %s, token valid for %ss",
+            self.label,
+            "the saved refresh token" if data["grant_type"] == "refresh_token" else "the password",
+            lifetime,
+        )
+
+    def _forget_refresh_token(self) -> None:
+        self._refresh_token = ""
+        if self._sessions:
+            self._sessions.drop(self._username)
 
     def _note_failure(self, detail: str) -> None:
         self.consecutive_failures += 1
@@ -151,12 +187,14 @@ class TokenManager:
         )
 
     async def revoke(self) -> None:
-        if not self._refresh_token:
+        refresh_token = self._refresh_token
+        self._forget_refresh_token()
+        if not refresh_token:
             return
         with contextlib.suppress(httpx.HTTPError):
             await self._client.post(
                 "https://api.adguard-dns.io/oapi/v1/revoke_token",
-                data={"refresh_token": self._refresh_token},
+                data={"refresh_token": refresh_token},
                 timeout=5.0,
             )
 
@@ -172,7 +210,8 @@ def _describe(response: httpx.Response) -> str:
 
     hints = {
         "2fa_required": "this account has two-factor auth enabled, which the password grant "
-        "cannot complete unattended -- disable 2FA for it or supply a refresh token",
+        "cannot complete unattended -- disable 2FA for it; a saved refresh token is only "
+        "kept from a password sign-in that succeeded",
         "bad_credentials": "wrong username or password",
         "account_disabled": "AdGuard has disabled this account",
     }

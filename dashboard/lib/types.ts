@@ -100,6 +100,7 @@ export interface Overview {
   upstreams: UpstreamSnapshot[];
   pool: PoolState;
   attention: string[];
+  attention_dismissed_until?: number | null;
   certificate: CertificateStatus | null;
   prefetch: PrefetchStatus | null;
   devices: number;
