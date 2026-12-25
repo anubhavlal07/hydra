@@ -44,6 +44,7 @@ No OpenAPI schema is published unless `HYDRA_DOCS` is set, which serves `/docs` 
 | Route | Auth | Purpose |
 |---|---|---|
 | `GET /api/overview` | cookie | Quota rollup, resolver summary, upstream and pool health, quota saved this month |
+| `POST /api/attention/dismiss` | cookie | Hide the Overview's attention card until local midnight. Status, health and alerts are unaffected |
 | `GET /api/accounts` | cookie | Per-account auth state, quota, device, store status |
 | `POST /api/accounts` | cookie | Add an account, after proving the sign-in. `policy_sync` reports the pool's policy being written to it |
 | `PATCH /api/accounts/{label}` | cookie | Take an account out of the rotation, or put it back |

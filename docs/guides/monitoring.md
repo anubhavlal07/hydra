@@ -98,6 +98,15 @@ The reason reads "echo filters differently from the other accounts (filter lists
 - An account that cannot be read keeps its last finding rather than being taken as fixed.
 - `/api/health` carries `policy_drift`: when it last checked, which accounts it compared and what differs.
 
+## Dismiss the card for today
+
+Press **Dismiss for today** on the Overview's "Needs attention" card. A reason you already know about, such as a scheduled certificate renewal, otherwise tops every visit.
+
+- The dismissal is the resolver's, not the browser's, so laptop and phone agree. `POST /api/attention/dismiss` records the day in `HYDRA_TIMEZONE`, and `/api/overview` reports `attention_dismissed_until` (next local midnight).
+- It hides the whole card, not individual reasons, because reasons carry live figures that would never match the next poll.
+- Only the card is affected. `/api/status`, `/api/health`, the header strip, alerts and Web Push still see every reason. Setup warnings and the fallback notice cannot be dismissed.
+- It is held in memory, so a restart brings the card back: better told again than silenced longer than asked.
+
 ## Alerts
 
 `/api/status` only answers when asked. Alerts make the reasons come to you.

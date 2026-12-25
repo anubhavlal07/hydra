@@ -272,7 +272,7 @@ A query that reached Hydra, would have been forwarded to an AdGuard account, and
 | Not counted | Why |
 |---|---|
 | Rewrites, local zones, private reverse lookups, the designated resolver answer | Those names have no public answer and are answered so they never reach an upstream, so there was no query to save. Counting them would pad the figure with queries AdGuard would never have billed |
-| Stale answers | A stale entry is served only when the upstream failed (the query was already tried) or the device's budget refused the query (it would have been refused anyway) |
+| Stale answers | A stale entry is served only when no account could answer or the device's budget refused the query, so no working account was spared a query |
 | Paused devices, safe search, fallback answers | Each still sends a query somewhere |
 | A fresh answer blocked for its CNAME target | The query that fetched the chain was already spent |
 

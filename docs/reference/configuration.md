@@ -27,6 +27,7 @@ The defaults below are the ones in the code. The installer and the systemd unit 
 |---|---|---|
 | `HYDRA_ADGUARD_ACCOUNTS` | — | JSON array of accounts. Seeds the account store; required on a first run. `enabled: false` on a row seeds it out of the rotation. |
 | `HYDRA_ACCOUNTS_FILE` | — | Where accounts added from the dashboard live. Unset makes the list env-only and read-only in the UI. |
+| `HYDRA_SESSIONS_FILE` | `adguard-sessions.json` beside `HYDRA_ACCOUNTS_FILE` | Each account's AdGuard refresh token, so a restart does not sign in with the password again. With neither set, tokens are kept in memory only. |
 | `HYDRA_STRATEGY` | `balanced` | `balanced` \| `round_robin` \| `quota_weighted` \| `least_used`. `balanced` is cell balancing — see [Pooling](../explanation/pooling.md). |
 | `HYDRA_BALANCE_FLOOR` | `0.01` | Share of traffic the most-used account keeps while the rest catch up. `0` freezes it; above `0.02` it strands quota. |
 | `HYDRA_FALLBACK_DOH` | `https://dns.quad9.net/dns-query` | Used only when every account is spent or benched. Empty disables it, and the pool then answers SERVFAIL instead. |
@@ -75,7 +76,7 @@ The defaults below are the ones in the code. The installer and the systemd unit 
 |---|---|---|
 | `HYDRA_CACHE_MIN_TTL` | `30` | TTL floor for ordinary answers. Raising it saves quota and slows DNS-based failover. |
 | `HYDRA_CACHE_BLOCKED_MIN_TTL` | `1800` | TTL floor for answers that look blocked. Set it to `30` to disable the distinction. |
-| `HYDRA_CACHE_STALE_WINDOW` | `86400` | How long past expiry an answer is kept. It is served when every upstream, the fallback included, fails, or when a device is over its budget. `0` disables serving stale. |
+| `HYDRA_CACHE_STALE_WINDOW` | `86400` | How long past expiry an answer is kept. It is served when no account can answer, ahead of the fallback resolver, or when a device is over its budget. `0` disables serving stale. |
 | `HYDRA_CACHE_FILE` | — | Where the answer cache is written so it survives a restart. Unset means the cache starts cold every time. |
 | `HYDRA_CACHE_SAVE_EVERY` / `_MAX` | `300` / `10000` | How often the snapshot is written, and how many of the most recently used entries go in it. |
 | `HYDRA_CACHE_WARM` | `50` | Top domains resolved at startup when the cache came up cold. `0` disables it. |

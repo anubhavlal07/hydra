@@ -12,6 +12,7 @@ What protects your devices, your dashboard and your AdGuard accounts.
   uptime on `/api/health`. Detail needs a session.
 - **AdGuard passwords** sit in `/etc/hydra-dns/hydra.env` and
   `/var/lib/hydra-dns/accounts.json` (both 0600). They are deliberately never sent to Postgres.
+  AdGuard refresh tokens sit beside them in `adguard-sessions.json` (0600).
   A full [backup](../guides/backup-and-data.md) contains them, so protect that file too.
 - **The service** runs as an unprivileged user under a hardened systemd unit
   (`ProtectSystem=strict`, `NoNewPrivileges`, capability limited to binding low ports).

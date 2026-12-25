@@ -59,14 +59,18 @@ The file holds AdGuard passwords in plain text, deliberately. They are already p
 
 For the same reason it is **not** mirrored to Postgres, unlike devices and metrics, which hold identifiers and counters rather than logins. A rebuilt host needs its accounts re-entered.
 
-## How sign-in works
+## Sign-in survives restarts
 
-Hydra signs in with the account's username and password (the OAuth password grant), then renews with the refresh token AdGuard returns.
+Each account signs in with its password once. The refresh token AdGuard returns is saved to `adguard-sessions.json` next to `HYDRA_ACCOUNTS_FILE` (0600, keyed by username; `HYDRA_SESSIONS_FILE` moves it). After a restart the account uses the token and does not send its password.
 
-- The tokens live only in memory. After a restart, every account signs in with its password again.
-- If a renewal fails, Hydra falls back to the password.
+- A rate limit, 5xx or network error never discards the token. The account backs off and retries it.
+- Only AdGuard rejecting it (400, 401, 403, `invalid_grant`) drops it and falls back to the password.
+- The password must work once, because a token is only saved from a successful sign-in. An account whose password sign-in already needs 2FA has nothing to save until it signs in once without it.
+- Deleting `adguard-sessions.json` costs one password sign-in per account on the next restart, nothing more.
 - A failed sign-in backs off, starting at 10 seconds and doubling up to 30 minutes.
-- Keep two-factor authentication **off**. An account that asks for a second factor cannot sign in, including after a restart.
+- Keep two-factor authentication **off**, so the password sign-in can succeed.
+
+Why: a second factor can be asked for at any password sign-in. Tokens held only in memory were lost on a restart, every account had to send its password again, and AdGuard answered most with `2fa_required`. A refresh token is not asked for a second factor.
 
 ## Related
 

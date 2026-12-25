@@ -45,7 +45,7 @@ AdGuard's settings API replaces the whole object, so every write is read-modify-
 
 **Preview before writing.** Preview reads what the accounts hold now and shows which rules would be added and removed (`POST /api/policy/preview`, which also reports setting changes).
 
-**Undo afterwards.** Accepted policy writes are recorded with the rules and settings written, who and when. The last `HYDRA_POLICY_VERSIONS_KEPT` (50) are kept, in Postgres. Policy history, under Rules, diffs each against what is live. A version matching the current state says so and its **Restore** button is disabled.
+**Undo afterwards.** Accepted policy writes are recorded with the rules in force, the settings written, who and when. The last `HYDRA_POLICY_VERSIONS_KEPT` (50) are kept, in Postgres. Policy history, under Rules, diffs each against what is live. A version matching the current state says so and its **Restore** button is disabled.
 
 | Action | Call |
 | --- | --- |
@@ -54,7 +54,12 @@ AdGuard's settings API replaces the whole object, so every write is read-modify-
 
 Restoring is an ordinary policy write: same path, same cache clear, and recorded as a new version.
 
-> **Check the diff before restoring.** A version records only what that write changed. One from a settings-only change holds an empty rule list, and restoring it removes all current rules.
+What a restore does to your rules:
+
+- A change that did not touch rules still records the rules in force then, so restoring it brings those rules back.
+- Older versions saved with an empty list by a settings-only change leave the current rules alone.
+- A version where the rules were emptied on purpose empties them.
+- A version with nothing to restore is refused with `400 nothing_to_do`.
 
 ## Manage devices in bulk
 

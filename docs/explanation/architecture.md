@@ -99,7 +99,7 @@ The short floor stays on ordinary answers because it protects DNS-based failover
 
 ### Never fail a query
 
-- **A failure becomes a DNS answer**, never a 500 or a dropped connection. A client that gets either has no path to its secondary. An upstream outage reaches the fallback; only total failure becomes SERVFAIL.
+- **A failure becomes a DNS answer**, never a 500 or a dropped connection. A client that gets either has no path to its secondary. An upstream outage is answered from an expired cache entry if there is one, otherwise by the fallback; only total failure becomes SERVFAIL.
 - **A query never fails while any account can answer it.** Selection returns a preference order; unhealthy accounts are demoted, not dropped.
 - **Self-healing is verified.** If the pool is empty for 60s the manager discards every token, backoff and discovered URL and rediscovers. Drilled by blocking AdGuard at the firewall: 0/4 accounts, recovered 11s after reachability returned, no restart.
 - **Nothing authenticates before the port is bound.** Discovery, token renewal and quota refreshes run in background tasks; the hot path needs only a cached DoH URL. A certificate problem costs DoT and leaves DoH running.

@@ -139,7 +139,7 @@ Free accounts run out. That is the designed-in failure mode, so it is handled as
 
 - **Ready means an account can actually answer:** enabled, not benched and not out of quota. It once meant only that a DoH URL existed, so `/api/health` returned `"status":"ok"` through a total outage while the monitor stayed green.
 - `/api/health` returns **`degraded`** when accounts have upstreams but none can answer, so a keyword monitor on `"status":"ok"` alerts with no extra configuration. If no account has ever obtained an upstream, it returns `starting`.
-- Queries go to `HYDRA_FALLBACK_DOH` (Quad9 by default) so devices keep resolving. It is also tried for any query that every account fails. Quad9 is used because it still blocks malware and phishing: you lose ad-blocking, not all protection. **Your devices resolve unfiltered in this state.** Set the variable empty to fail hard instead.
+- A query with an [expired answer](#stale-answers) in the cache gets that answer. Any other query goes to `HYDRA_FALLBACK_DOH` (Quad9 by default) so devices keep resolving. The fallback also takes such a query when every account fails it. Quad9 is used because it still blocks malware and phishing: you lose ad-blocking, not all protection. **Your devices resolve unfiltered in this state.** Set the variable empty to fail hard instead.
 - Fallback answers are never cached, so filtering resumes the instant an account recovers.
 - The Overview shows a red banner naming the resolver that is answering.
 
@@ -147,7 +147,12 @@ A listener that never came up is degraded too. If `HYDRA_DOT_ENABLED` or `HYDRA_
 
 ### Stale answers
 
-Expired answers are kept for `HYDRA_CACHE_STALE_WINDOW` seconds past expiry (a day by default). One is served when no upstream answers at all, meaning the accounts failed and the fallback also failed or is not configured, or when a device is over its hourly budget. A working fallback is used before a stale answer.
+Expired answers are kept for `HYDRA_CACHE_STALE_WINDOW` seconds past expiry (a day by default). One is served in two cases:
+
+- No account can answer. The accounts are tried first, and the expired answer is used **before the fallback**, which is not asked. A filtered answer that is slightly old is better than a fresh unfiltered one.
+- A device is over its hourly budget.
+
+A working account always refreshes an expired answer. The fallback handles only names with no expired copy.
 
 This is what RFC 8767 calls serving stale. It costs no allowance.
 

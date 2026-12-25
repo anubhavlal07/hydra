@@ -149,6 +149,7 @@ Everything lives in `/var/lib/hydra-dns/` (0700, owned by the service). The unit
 | File | What it is | If it is lost |
 |---|---|---|
 | `accounts.json` | AdGuard accounts added from the dashboard, **passwords in plain text**, 0600 | Re-enter the accounts, or restore a backup. Deliberately never mirrored to Postgres. |
+| `adguard-sessions.json` | AdGuard refresh tokens, 0600 | Nothing to do: each account signs in with its password once more |
 | `devices.json` | Mirror of the last good registry read | Rebuilt from Postgres on the next read. |
 | `cache.json` | The answer cache snapshot | Nothing, but the first minutes after a restart spend allowance on answers Hydra already had. |
 | `presence.json` | Each device's activity rhythm, for quiet-device alerts | The quiet watch starts empty and waits `HYDRA_QUIET_HOURS` before alerting. |
