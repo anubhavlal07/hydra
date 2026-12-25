@@ -64,7 +64,10 @@ class DoqHarness:
             writer.write(len(wire).to_bytes(2, "big") + wire)
             writer.write_eof()
 
-            body = await asyncio.wait_for(reader.read(), timeout=timeout)
+            try:
+                body = await asyncio.wait_for(reader.read(), timeout=timeout)
+            except ConnectionError:
+                return None
             if len(body) < 2:
                 return None
             length = int.from_bytes(body[:2], "big")
