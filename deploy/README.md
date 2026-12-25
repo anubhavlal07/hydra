@@ -1,6 +1,6 @@
 # Running Hydra on a server
 
-This is the operations runbook. The main [README](../README.md#deploy-your-own) walks through a
+This is the operations runbook. [Setup](../docs/getting-started/setup.md) walks through a
 first install step by step; this file covers what the installer does, how to run the box, and
 what tends to go wrong.
 
@@ -40,7 +40,7 @@ sudo HYDRA_DOMAIN=dot.example.com \
 What it does, in order:
 
 1. Refuses to run on Python older than 3.11. Ubuntu 22.04 ships 3.10; use 24.04.
-2. On hosts with under 1.5 GB of RAM and no swap, adds a 2 GB swapfile at `vm.swappiness=10`.
+2. On hosts with under 1.5 GB of RAM and under 512 MB of swap, adds a 2 GB swapfile at `vm.swappiness=10`.
    On hosts under 2 GB, caps the systemd journal at 200 MB.
 3. Installs Python, git, build tools and certbot with the Cloudflare plugin, and creates the
    `hydra` system user.
@@ -129,8 +129,9 @@ sudo systemctl restart hydra-dns          # after editing hydra.env
 sudo journalctl -u hydra-dns -f           # logs
 sudo certbot renew --dry-run              # prove renewal works before it matters
 systemd-cgtop -1                          # real memory and CPU use
-cd /opt/hydra-dns && sudo bash deploy/install.sh   # upgrade
 ```
+
+To upgrade, see [Operations](../docs/guides/operations.md#upgrading).
 
 **A restart is a short DNS outage** on every device, because the process *is* the resolver.
 Devices, accounts, rules, blocklists and rewrites are all managed from the dashboard without
