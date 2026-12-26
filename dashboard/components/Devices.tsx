@@ -8,6 +8,7 @@ import {
   addDevice,
   bulkDevices,
   deleteDevice,
+  getBlackouts,
   getDevices,
   getHealth,
   getNativeDns,
@@ -28,11 +29,11 @@ import { ago, clockTime, compact, full, quietFor } from "@/lib/format";
 import { useIsPhone } from "@/lib/media";
 import { useSection } from "@/lib/nav";
 import { type Period, deviceCounts, usePeriod } from "@/lib/period";
-import type { DeviceBudget, DeviceConfig, DevicesResponse } from "@/lib/types";
+import type { BlackoutsResponse, DeviceBudget, DeviceConfig, DevicesResponse } from "@/lib/types";
 import { type TemporaryRule, readTemporary, splitRules, timeLeft } from "@/lib/temporary";
 import { useFilters } from "@/lib/urlState";
-import { useApi } from "@/lib/useApi";
-import Blackout from "./Blackout";
+import { type ApiState, useApi } from "@/lib/useApi";
+import { BlackoutBanner, BlackoutRow, BlackoutScreen } from "./Blackout";
 import { DeviceTags, FleetBar, ImportDevices, filterDevices } from "./DeviceFleet";
 import { useOpenDomain } from "./DomainSheet";
 import { PeriodToggle } from "./PeriodToggle";
@@ -180,6 +181,8 @@ export default function Devices({ onUnauthorized }: { onUnauthorized: () => void
   const [open, setOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { filters, set } = useFilters("devices", DEVICE_KEYS, { q: "", tag: "" });
+  const blackout = useApi(getBlackouts, [], { pollMs: 30_000, onUnauthorized });
+  const { path } = useSection("devices");
 
   if (devices.error) return <ErrorNote error={devices.error} onRetry={devices.refresh} />;
   if (!devices.data) return <Skeleton className="h-70" />;
@@ -236,12 +239,19 @@ export default function Devices({ onUnauthorized }: { onUnauthorized: () => void
         budgetFor={budgetFor}
         onChanged={devices.refresh}
         onUnauthorized={onUnauthorized}
+        blackout={blackout}
       />
     );
   }
 
+  if (path[0] === "blackout") {
+    return <BlackoutScreen state={blackout} tag={path[1]} onUnauthorized={onUnauthorized} />;
+  }
+
   return (
     <div className="flex flex-col gap-3.5">
+      <BlackoutBanner state={blackout} onUnauthorized={onUnauthorized} />
+
       {notices}
 
       <AddDevice
@@ -249,8 +259,6 @@ export default function Devices({ onUnauthorized }: { onUnauthorized: () => void
         onAdded={devices.refresh}
         onUnauthorized={onUnauthorized}
       />
-
-      <Blackout onUnauthorized={onUnauthorized} />
 
       <FleetBar
         devices={devices.data.devices}
@@ -302,6 +310,10 @@ export default function Devices({ onUnauthorized }: { onUnauthorized: () => void
 
       <Rewrites onUnauthorized={onUnauthorized} />
 
+      <Group>
+        <BlackoutRow state={blackout} />
+      </Group>
+
       <AndroidPrivateDns onUnauthorized={onUnauthorized} />
     </div>
   );
@@ -321,6 +333,7 @@ interface PhoneProps {
   budgetFor: (id: string) => DeviceBudget | null;
   onChanged: () => void;
   onUnauthorized: () => void;
+  blackout: ApiState<BlackoutsResponse>;
 }
 
 function DevicesPhone(props: PhoneProps) {
@@ -359,6 +372,16 @@ function DevicesPhone(props: PhoneProps) {
     );
   }
 
+  if (path[0] === "blackout") {
+    return (
+      <BlackoutScreen
+        state={props.blackout}
+        tag={path[1]}
+        onUnauthorized={props.onUnauthorized}
+      />
+    );
+  }
+
   if (path[0] === "android") {
     return (
       <Screen>
@@ -383,6 +406,7 @@ function DeviceList({
   onSelected,
   onChanged,
   onUnauthorized,
+  blackout,
 }: PhoneProps) {
   const { open } = useSection("devices");
   const period = usePeriod();
@@ -424,9 +448,9 @@ function DeviceList({
         }
       />
 
-      {notices}
+      <BlackoutBanner state={blackout} onUnauthorized={onUnauthorized} />
 
-      <Blackout onUnauthorized={onUnauthorized} />
+      {notices}
 
       <SearchInput
         value={search}
@@ -511,6 +535,7 @@ function DeviceList({
           secondary="A CSV of names, tags and rules"
           onClick={() => open("import")}
         />
+        <BlackoutRow state={blackout} />
         <Row
           icon={<Smartphone />}
           title="Fallback DNS"
